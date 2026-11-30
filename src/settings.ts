@@ -1,5 +1,5 @@
-import { PluginSettingTab, type SettingDefinitionItem } from 'obsidian';
-import { sponsorsSettingItems } from './license/github-obsidian';
+import { PluginSettingTab, type SettingDefinitionItem, type Setting } from 'obsidian';
+import { sponsorsSettingItems, proNoticeKind, renderProValueCard } from './license/github-obsidian';
 import { PRO_UI } from './pro';
 import type AnnotatorJsonExportPlugin from './main';
 import { helloSettingItems } from './hello/settings';
@@ -14,7 +14,7 @@ export class AnnotatorJsonExportSettingTab extends PluginSettingTab {
 	productSettingDefinitions(): SettingDefinitionItem[] {
 		return [
 			{ name: 'Local export', desc: 'Export creates new files at the vault root. Source notes stay unchanged. Select rows in the preview before export.' },
-			...(this.owner.pro ? sponsorsSettingItems(this.owner.pro, PRO_UI) : []),
+			{ name: 'Pro catalog value', visible: () => !this.owner.pro || proNoticeKind(this.owner.pro) === 'pitch', render: (setting: Setting) => { setting.settingEl.empty(); renderProValueCard(setting.settingEl, { pluginId: 'annotator-json-export', surface: 'settings', detail: PRO_UI.proSummary }); } }, ...(this.owner.pro ? sponsorsSettingItems(this.owner.pro, PRO_UI) : []),
 		];
 	}
 }
