@@ -39,7 +39,17 @@ export default class AnnotatorJsonExportPlugin extends Plugin {
 		});
 	}
 
-	onunload(): void { this.unloaded = true; this.previewRequest++; this.preview?.close(); this.folderPicker?.close(); resetPro(); }
+	onunload(): void {
+		this.unloaded = true;
+		this.previewRequest++;
+		this.preview?.close();
+		this.preview = null;
+		this.folderPicker?.close();
+		this.folderPicker = null;
+		this.pro = null;
+		this.settingTab = null;
+		resetPro();
+	}
 
 	requirePro(): boolean {
 		if (isPro()) return true;
@@ -55,7 +65,9 @@ export default class AnnotatorJsonExportPlugin extends Plugin {
 
 	async openFolder(folder: string): Promise<void> {
 		if (!this.requirePro()) return;
-		const prefix = folder === '/' ? '' : normalizePath(folder) + '/';
+		const raw = typeof folder === 'string' ? folder.replace(/\\/g, '/').trim() : '';
+		const normalized = raw ? normalizePath(raw) : '';
+		const prefix = !normalized || normalized === '/' || normalized === '.' ? '' : normalized + '/';
 		const files = this.app.vault.getMarkdownFiles().filter((f) => f.path.startsWith(prefix)).sort((a, b) => a.path.localeCompare(b.path));
 		await this.openFiles(files, true);
 	}
@@ -63,9 +75,10 @@ export default class AnnotatorJsonExportPlugin extends Plugin {
 	async openFiles(files: TFile[], folderMode: boolean): Promise<void> {
 		if (this.unloaded) return;
 		if (folderMode && !this.requirePro()) return;
+		const list = Array.isArray(files) ? files : [];
 		const request = ++this.previewRequest;
 		const parsed: Parsed = { rows: [], errors: [], blocks: 0 };
-		for (const file of files) {
+		for (const file of list) {
 			try {
 				const text = await this.app.vault.read(file);
 				if (this.unloaded || request !== this.previewRequest) return;
@@ -77,7 +90,7 @@ export default class AnnotatorJsonExportPlugin extends Plugin {
 		}
 		if (this.unloaded || request !== this.previewRequest) return;
 		this.preview?.close();
-		this.preview = new ExportPreview(this, parsed, files.length, folderMode);
+		this.preview = new ExportPreview(this, parsed, list.length, folderMode);
 		this.preview.open();
 	}
 
@@ -168,7 +181,7 @@ class FolderPicker extends Modal {
 		const select = this.contentEl.createEl('select', { attr: { 'aria-label': 'Source folder' } });
 		const folders = new Set<string>(['/']);
 		for (const file of this.app.vault.getMarkdownFiles()) {
-			const parts = file.path.split('/'); parts.pop();
+			const parts = file.path.replace(/\\/g, '/').split('/'); parts.pop();
 			while (parts.length) { folders.add(parts.join('/')); parts.pop(); }
 		}
 		for (const folder of [...folders].sort()) select.createEl('option', { value: folder, text: folder === '/' ? 'Vault root' : folder });

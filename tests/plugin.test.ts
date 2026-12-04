@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from 'obsidian-test-mocks/obsidian';
 import AnnotatorJsonExportPlugin from '../src/main';
-import { parseAnnotations, archiveJson, errorReport, fileStamp } from '../src/parser';
+import { parseAnnotations, archiveJson, errorReport, fileStamp, uniquePath } from '../src/parser';
 import * as pro from '../src/pro';
 import manifest from '../manifest.json';
 
@@ -78,6 +78,49 @@ describe('Local export and Pro guards', () => {
 		const report = errorReport(parsed, 0);
 		expect(report).toContain("- `` ![remote](https:/example.invalid/image)<img src=x>`file.md `` | block 1 | line 1 | Invalid JSON.");
 		expect(report.split('\n').filter((line) => line.startsWith('- '))).toHaveLength(1);
+	});
+	it('handles null, empty, BOM, and CRLF or lone CR inputs in parseAnnotations', () => {
+		expect(parseAnnotations(null as unknown as string)).toEqual({ rows: [], errors: [], blocks: 0 });
+		expect(parseAnnotations('')).toEqual({ rows: [], errors: [], blocks: 0 });
+		const bomCrlf = '\uFEFF```annotation-json\r\n\uFEFF{"text":"Saved"}\r\n```\r\n^row\r\n';
+		const parsedCrlf = parseAnnotations(bomCrlf, 'Note.md');
+		expect(parsedCrlf.errors).toEqual([]);
+		expect(parsedCrlf.rows[0]!.annotation).toEqual({ text: 'Saved', id: 'row' });
+		const loneCr = '```annotation-json\r{"text":"CR"}\r```\r^cr';
+		expect(parseAnnotations(loneCr, 'CR.md').rows[0]!.annotation).toEqual({ text: 'CR', id: 'cr' });
+	});
+	it('handles invalid Date, NaN counts, malformed rows, and Windows path segments defensively', () => {
+		vi.useFakeTimers();
+		vi.setSystemTime(new Date('2026-10-14T12:00:00Z'));
+		try {
+			expect(fileStamp(new Date(Number.NaN))).toBe('2026-10-14T12-00-00-000Z');
+		} finally { vi.useRealTimers(); }
+		expect(JSON.parse(archiveJson(null as unknown as []))).toEqual({ rows: [], total: 0 });
+		const report = errorReport({ rows: [], errors: [{ source: undefined as unknown as string, block: 1, line: 1, message: 'Bad' }], blocks: 1 }, Number.NaN);
+		expect(report).toContain('Exported rows: 0');
+		expect(report).toContain('- `  ` | block 1 | line 1 | Bad');
+		expect(uniquePath('Exports\\Archive', '.json', () => false)).toBe('Exports/Archive.json');
+		expect(uniquePath('   ', 'json', () => false)).toBe('Export.json');
+	});
+	it('normalizes Windows backslash and root folder paths in openFolder', async () => {
+		vi.spyOn(pro, 'isPro').mockReturnValue(true);
+		const plugin = makePlugin({ 'Research/Sub/A.md': note, 'Other/B.md': note });
+		await plugin.openFolder('Research\\Sub');
+		expect(plugin.preview!.parsed.rows.map((r) => r.source)).toEqual(['Research/Sub/A.md']);
+		await plugin.openFolder('\\');
+		expect(plugin.preview!.parsed.rows.map((r) => r.source)).toEqual(['Other/B.md', 'Research/Sub/A.md']);
+		plugin.preview?.close();
+	});
+	it('clears pro, preview, and folderPicker references in onunload', async () => {
+		const plugin = makePlugin({ 'Source.md': note });
+		plugin.onload();
+		await plugin.openFiles([plugin.app.vault.getFileByPath('Source.md')!], false);
+		expect(plugin.pro).not.toBeNull();
+		expect(plugin.preview).not.toBeNull();
+		plugin.onunload();
+		expect(plugin.pro).toBeNull();
+		expect(plugin.preview).toBeNull();
+		expect(plugin.folderPicker).toBeNull();
 	});
 
 });

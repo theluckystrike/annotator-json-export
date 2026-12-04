@@ -14,8 +14,10 @@ function closesFence(line: string, fence: string): boolean {
 
 /** Reads the saved format. This parser does not use Annotator source code. */
 export function parseAnnotations(markdown: string, source = ''): Parsed {
-	const lines = markdown.replace(/\r\n?/g, '\n').split('\n');
 	const result: Parsed = { rows: [], errors: [], blocks: 0 };
+	if (typeof markdown !== 'string' || !markdown) return result;
+	const safeSource = typeof source === 'string' ? source : '';
+	const lines = markdown.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n');
 	let otherFence: string | null = null;
 	for (let i = 0; i < lines.length; i++) {
 		const line = unquote(lines[i]!).trim();
@@ -43,12 +45,13 @@ export function parseAnnotations(markdown: string, source = ''): Parsed {
 			if (/^(`{3,}|~{3,})annotation-json\s*$/.test(content.trim())) { i--; break; }
 			jsonLines.push(content);
 		}
-		const fail = (message: string) => result.errors.push({ source, block, line: start, message });
+		const fail = (message: string) => result.errors.push({ source: safeSource, block, line: start, message });
 		if (!closed) { fail('Missing closing JSON fence.'); continue; }
 		let annotation: Annotation;
 		try {
 			let unsupportedNumber = false;
-			const value: unknown = JSON.parse(jsonLines.join('\n'), (_key: string, field: unknown) => {
+			const rawJson = jsonLines.join('\n').replace(/^\uFEFF/, '');
+			const value: unknown = JSON.parse(rawJson, (_key: string, field: unknown) => {
 				if (typeof field === 'number' && (!Number.isFinite(field) || (Number.isInteger(field) && !Number.isSafeInteger(field)))) unsupportedNumber = true;
 				return field;
 			});
@@ -101,33 +104,42 @@ export function parseAnnotations(markdown: string, source = ''): Parsed {
 		const tags = section('%%TAGS%%');
 		if (comment !== null) annotation.text = comment;
 		if (tags !== null) annotation.tags = [...new Set([...tags.matchAll(/(?:^|[\s,])#([\p{L}\p{M}\p{N}_/-]+)/gu)].map((m) => m[1]!))];
-		result.rows.push({ annotation, source, block, line: start });
+		result.rows.push({ annotation, source: safeSource, block, line: start });
 	}
 	return result;
 }
 
 export function archiveJson(rows: Row[]): string {
-	return JSON.stringify({ rows: rows.map((r) => r.annotation), total: rows.length }, null, 2) + '\n';
+	const validRows = Array.isArray(rows)
+		? rows.filter((r): r is Row => r !== null && typeof r === 'object' && r.annotation !== null && typeof r.annotation === 'object')
+		: [];
+	return JSON.stringify({ rows: validRows.map((r) => r.annotation), total: validRows.length }, null, 2) + '\n';
 }
 
 export function uniquePath(base: string, extension: string, exists: (path: string) => boolean): string {
-	let path = `${base}.${extension}`;
-	for (let n = 2; exists(path); n++) path = `${base} (${n}).${extension}`;
+	const cleanBase = typeof base === 'string' && base.trim() ? base.replace(/\\/g, '/').trim() : 'Export';
+	const cleanExt = typeof extension === 'string' ? extension.replace(/^\.+/, '').trim() : '';
+	const suffix = cleanExt ? `.${cleanExt}` : '';
+	let path = `${cleanBase}${suffix}`;
+	for (let n = 2; exists(path); n++) path = `${cleanBase} (${n})${suffix}`;
 	return path;
 }
 
 export function fileStamp(date: Date): string {
-	return date.toISOString().replace(/[:.]/g, '-');
+	const valid = date instanceof Date && !Number.isNaN(date.getTime()) ? date : new Date();
+	return valid.toISOString().replace(/[:.]/g, '-');
 }
 
 export function errorReport(parsed: Parsed, exported: number): string {
+	const count = typeof exported === 'number' && Number.isFinite(exported) && exported >= 0 ? Math.floor(exported) : 0;
+	const errors = Array.isArray(parsed?.errors) ? parsed.errors : [];
 	const safe = (source: string): string => {
-		const text = source.replace(/[\r\n]/g, ' ');
+		const text = (typeof source === 'string' ? source : '').replace(/[\r\n]/g, ' ');
 		let length = 1;
 		for (const match of text.matchAll(/`+/g)) length = Math.max(length, match[0].length + 1);
 		const fence = '`'.repeat(length);
 		return `${fence} ${text} ${fence}`;
 	};
-	return `# Annotation export report\n\nExported rows: ${exported}\n\nParse errors: ${parsed.errors.length}\n\n` +
-		(parsed.errors.map((e) => `- ${safe(e.source)} | block ${e.block} | line ${e.line} | ${e.message}`).join('\n') || 'No parse errors.') + '\n';
+	return `# Annotation export report\n\nExported rows: ${count}\n\nParse errors: ${errors.length}\n\n` +
+		(errors.map((e) => `- ${safe(e.source)} | block ${e.block} | line ${e.line} | ${e.message}`).join('\n') || 'No parse errors.') + '\n';
 }
