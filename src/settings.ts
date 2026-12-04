@@ -14,7 +14,24 @@ export class AnnotatorJsonExportSettingTab extends PluginSettingTab {
 	productSettingDefinitions(): SettingDefinitionItem[] {
 		return [
 			{ name: 'Local export', desc: 'Export creates new files at the vault root. Source notes stay unchanged. Select rows in the preview before export.' },
-			{ name: 'Pro catalog value', visible: () => !this.owner.pro || proNoticeKind(this.owner.pro) === 'pitch', render: (setting: Setting) => { setting.settingEl.empty(); renderProValueCard(setting.settingEl, { pluginId: 'annotator-json-export', surface: 'settings', detail: PRO_UI.proSummary }); } }, ...(this.owner.pro ? sponsorsSettingItems(this.owner.pro, PRO_UI) : []),
+			{
+				name: 'Pro catalog value',
+				visible: () => !this.owner.pro || proNoticeKind(this.owner.pro) === 'pitch',
+				render: (setting: Setting) => {
+					setting.settingEl.empty();
+					renderProValueCard(setting.settingEl, {
+						pluginId: 'annotator-json-export',
+						surface: 'settings',
+						detail: PRO_UI.proSummary,
+						proFeatures: [
+							'Export annotations from an entire vault folder in one batch',
+							'Save dated local archive copies alongside your root JSON export',
+							'Generate a Markdown error report for skipped or malformed annotations',
+						],
+					});
+				},
+			},
+			...(this.owner.pro ? sponsorsSettingItems(this.owner.pro, PRO_UI) : []),
 		];
 	}
 }
