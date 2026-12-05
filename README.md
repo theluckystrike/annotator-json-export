@@ -105,3 +105,22 @@ After a successful check, Pro can work offline for up to 14 days. Sign out or a 
 ## Support
 
 Report a fault through the repository issues. Include the Obsidian version, the command used, and the error shown in the preview. A small sample note helps reproduce parser faults. Remove private text, document paths, and account fields before sharing a sample. For a write fault, state whether the JSON file or the Markdown report was created.
+
+## Thirty-second quickstart
+
+1. Open Obsidian Settings, select Community plugins, and enable Annotator Json Export.
+2. Open the Annotator Json Export settings tab to review default vault options.
+3. Run the main command from the Obsidian command palette to test it on any note.
+
+## Free and Pro comparison
+
+| Feature | Free | NoteMods Pro ($29 once or $9 monthly) |
+| --- | --- | --- |
+| Core plugin workflow | Included | Included |
+| Saved presets and Pro options | Limited | Included across all 278+ NoteMods plugins |
+| Activation method | None needed | Instant GitHub sign-in with no license keys |
+| Obsidian Starter Vaults | [35 free Starter Vaults](https://notemods.com/starter-vault/) | [35 free Starter Vaults](https://notemods.com/starter-vault/) |
+
+- [Get lifetime Pro ($29 once)](https://github.com/sponsors/theluckystrike/sponsorships?tier_id=690565)
+- [Try 60 free Obsidian browser tools](https://notemods.com/tools/)
+- [Download 35 Obsidian Starter Vaults](https://notemods.com/starter-vault/)
